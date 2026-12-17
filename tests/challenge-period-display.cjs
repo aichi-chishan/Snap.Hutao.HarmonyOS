@@ -429,6 +429,37 @@ function enemyComponent(h){
     h.db.close();
   });
 
+  await test('theater blessings keep their level and best description without fetching imported images',async()=>{
+    const h=harness(),record=theaterPeriod(),remote='https://example.invalid/blessing.png';
+    const round=record.detail.rounds_data[0];
+    round.choice_cards=[{name:'卡牌',icon:remote}];
+    round.splendour_buff={buffs:[
+      {id:1,level:3,icon:remote,desc:'备用',level_effect:[{desc:'一级\\n持续'},null,{desc:' '},{desc:'二级'}]},
+      {id:2,level:'2',desc:'原有\\n说明',level_effect:[]},
+      {id:3,level:1,icon:remote,desc:'旧档'},
+      {id:4,level:-1,desc:'保留',level_effect:[{},null,{desc:'\\n '},{desc:42}]},
+      null,{id:5,level:1.5,icon:'http-not-a-url',desc:'保留',level_effect:{}}
+    ]};
+    h.db.prepare('INSERT INTO challenge_records VALUES (?,?,?,?,?,?,?,?,?)')
+      .run('role_combat',uid,region,31,100000,200000,JSON.stringify(record),0,0);
+    h.state.selectedUid='';
+    const [archive]=await h.load('service/ChallengeArchiveService').ChallengeArchiveService.list('role_combat');
+    const view=new (h.load('viewmodel/RoleCombatViewModel').RoleCombatViewModel)(archive);
+    await view.initialize('');
+    const loaded=view.current().detail.roundsData[0],buffs=loaded.splendourBuffs;
+    assert.deepEqual(Array.from(buffs,b=>[b.level,b.desc]),[
+      [3,'一级\n持续\n二级'],[2,'原有\n说明'],[1,'旧档'],[0,'保留'],[0,'保留']
+    ]);
+    assert.deepEqual(Array.from(buffs,b=>b.canLoadIcon(false)),[true,false,true,false,false]);
+    assert.ok([...buffs,...loaded.choiceCards].every(b=>!b.canLoadIcon(view.archive!==undefined)));
+    assert.equal(buffs[0].icon,remote,'the display policy does not rewrite an archive');
+    assert.equal(h.state.theaterFetches,0);
+    const page=fs.readFileSync(path.join(root,'pages/RoleCombatPage.ets'),'utf8');
+    const rows=page.slice(page.indexOf('ForEach(round.splendourBuffs'),page.indexOf('if (round.choiceCards.length'));
+    assert.match(rows,/if \(buff\.canLoadIcon\(this\.vm\.archive !== undefined\)\) \{\s+Image\(buff\.icon\)[\s\S]*?\} else \{\s+Text\('◆'\)[\s\S]*?\}\s+if \(buff\.level > 0\)/);
+    assert.equal(h.state.openSets,h.state.closedSets);h.db.close();
+  });
+
   await test('archive picker rejects stale menu choices, failed reads and detached page responses',async()=>{
     const h=harness();
     const repo=h.load('data/repo/ChallengeArchiveRepo').ChallengeArchiveRepo;

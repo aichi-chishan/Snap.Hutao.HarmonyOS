@@ -499,32 +499,32 @@ export struct RoleCombatPage {
         Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
           ForEach(round.splendourBuffs.length > 0 ? round.splendourBuffs : round.buffs, (buff: RoleCombatBuff) => {
             Row({ space: 4 }) {
-              if (this.vm.archive === undefined && buff.icon.startsWith('http')) {
-                Stack({ alignContent: Alignment.BottomEnd }) {
+              Stack({ alignContent: Alignment.BottomEnd }) {
+                if (buff.canLoadIcon(this.vm.archive !== undefined)) {
                   Image(buff.icon)
                     .width(28)
                     .height(28)
                     .borderRadius(8)
                     .objectFit(ImageFit.Cover)
                     .backgroundColor($r('app.color.app_primary_bg'))
-                  if (buff.level > 0) {
-                    Text(`${buff.level}`)
-                      .fontSize(8)
-                      .fontColor($r('app.color.image_foreground'))
-                      .padding({ left: 4, right: 4 })
-                      .borderRadius(6)
-                      .backgroundColor($r('app.color.image_scrim'))
-                  }
+                } else {
+                  Text('◆')
+                    .fontSize(11)
+                    .fontColor($r('app.color.app_primary_text'))
+                    .width(28)
+                    .height(28)
+                    .textAlign(TextAlign.Center)
+                    .borderRadius(8)
+                    .backgroundColor($r('app.color.app_primary_bg'))
                 }
-              } else {
-                Text('◆')
-                  .fontSize(11)
-                  .fontColor($r('app.color.app_primary_text'))
-                  .width(28)
-                  .height(28)
-                  .textAlign(TextAlign.Center)
-                  .borderRadius(8)
-                  .backgroundColor($r('app.color.app_primary_bg'))
+                if (buff.level > 0) {
+                  Text(`${buff.level}`)
+                    .fontSize(10)
+                    .fontColor($r('app.color.image_foreground'))
+                    .padding({ left: 4, right: 4 })
+                    .borderRadius(6)
+                    .backgroundColor($r('app.color.image_scrim'))
+                }
               }
               Column({ space: 1 }) {
                 Text(buff.name)
@@ -555,7 +555,7 @@ export struct RoleCombatPage {
           .width('100%')
         ForEach(round.choiceCards, (buff: RoleCombatBuff) => {
           Row({ space: 8 }) {
-            if (this.vm.archive === undefined && buff.icon.startsWith('http')) {
+            if (buff.canLoadIcon(this.vm.archive !== undefined)) {
               Image(buff.icon)
                 .width(28)
                 .height(28)

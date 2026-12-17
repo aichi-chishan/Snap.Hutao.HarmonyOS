@@ -18,6 +18,12 @@
 
 没有可显示的战绩且读取或刷新失败时，期次列表和详情上方提供「重试」。本地读取失败后重试本地，在线刷新失败后重试刷新。退出登录后仍可从「查看已导入战绩」选择导入档案，重试只读取该玩法、区服和 UID 的导入记录。页面不展示原始网络错误。
 
+## 剧诗辉彩祝福
+
+回合中有正整数等级的辉彩祝福会显示等级角标。无图或查看导入档案时，用占位图形代替图标，等级仍然可见。导入回看不请求祝福或选择卡牌的原图链接。
+
+对照 [Windows 的等级和效果分栏](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/UI/Xaml/View/Page/RoleCombatPage.xaml#L147-L168)，鸿蒙直接在名称下逐段显示有效等级效果；没有有效效果时使用祝福原说明。可用同一份合成记录对比普通回看与导入回看，核对角标、换行和网络请求。[离线回归](../tests/challenge-period-display.cjs)覆盖旧档、空效果和无效等级。
+
 ## 显示日期
 
 Windows 的 `SpiralAbyssView`、`RoleCombatView` 和 `HardChallengeView` 使用日程表中的完整发布区间。鸿蒙的 [ChallengePeriod.merge](../entry/src/main/ets/model/ChallengePeriod.ets) 在各玩法内按期号匹配对应日程，以国服时间显示。深渊概览和期次列表采用同一期的日期。

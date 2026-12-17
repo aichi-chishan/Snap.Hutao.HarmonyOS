@@ -32,6 +32,10 @@ export class RoleCombatBuff {
   isEnhanced: boolean = false;
   /** 辉彩祝福等级（对齐 Windows RoleCombatSplendourBuff.Level） */
   level: number = 0;
+
+  canLoadIcon(imported: boolean): boolean {
+    return !imported && (this.icon.startsWith('https://') || this.icon.startsWith('http://'));
+  }
 }
 
 /** 单回合数据 */
@@ -252,13 +256,22 @@ export class RoleCombatRoot {
     if (splendour !== undefined && splendour !== null) {
       const summary: Record<string, Object> | undefined = splendour['summary'] as Record<string, Object> | undefined;
       round.splendourSummary = RoleCombatRoot.str(summary?.['desc']).replace(/\\n/g, '\n');
-      const blessings: Object[] = (splendour['buffs'] as Object[]) ?? [];
+      const blessings: Object[] = Array.isArray(splendour['buffs']) ? splendour['buffs'] as Object[] : [];
       for (const raw of blessings) {
+        if (raw === null || typeof raw !== 'object') { continue; }
         const blessing: RoleCombatBuff = RoleCombatRoot.parseBuff(raw);
-        const effects: Object[] = ((raw as Record<string, Object>)['level_effect'] as Object[]) ?? [];
-        const descriptions: string[] = effects.map((effect: Object): string =>
-          RoleCombatRoot.str((effect as Record<string, Object>)['desc']).replace(/\\n/g, '\n'));
-        blessing.desc = descriptions.filter((desc: string): boolean => desc.length > 0).join('\n');
+        const effects: Object = (raw as Record<string, Object>)['level_effect'];
+        const descriptions: string[] = [];
+        if (Array.isArray(effects)) {
+          for (const effect of effects as Object[]) {
+            if (effect === null || typeof effect !== 'object') { continue; }
+            const desc: Object = (effect as Record<string, Object>)['desc'];
+            if (typeof desc !== 'string') { continue; }
+            const text: string = desc.replace(/\\n/g, '\n').trim();
+            if (text.length > 0) { descriptions.push(text); }
+          }
+        }
+        blessing.desc = descriptions.length > 0 ? descriptions.join('\n') : blessing.desc.replace(/\\n/g, '\n');
         round.splendourBuffs.push(blessing);
       }
     }
@@ -301,7 +314,7 @@ export class RoleCombatRoot {
     b.name = RoleCombatRoot.str(o['name']);
     b.desc = RoleCombatRoot.str(o['desc']);
     b.isEnhanced = RoleCombatRoot.bool(o['is_enhanced']);
-    b.level = RoleCombatRoot.number(o['level'], 0);
+    b.level = RoleCombatRoot.count(o['level']) ?? 0;
     return b;
   }
 
