@@ -113,7 +113,8 @@ const mocks={
 };
 mocks['./WikiMetaService']={WikiMetaService:mocks.WikiMetaService,MetaMaterial:class {}};
 const scorePrefs = new Map();
-mocks.PreferencesStore = { getString: (key, fallback) => scorePrefs.get(key) ?? fallback, setString: (key, value) => scorePrefs.set(key, value) };
+mocks.PreferencesStore = { getString: (key, fallback) => scorePrefs.get(key) ?? fallback, setString: (key, value) => scorePrefs.set(key, value),
+  saveImportedScores: async values => { for (const [key,value] of Object.entries(values)) scorePrefs.set(key,value); } };
 const cache=new Map();
 function load(relative) {
   const file=path.resolve(root,relative.endsWith('.ets')?relative:relative+'.ets');
@@ -1400,7 +1401,7 @@ test('locale reload overlays item and set names and keeps prepared archive and s
     assert.equal(model.allItems.find(item=>item.itemId===104003).name,"Hero's Wit");
     assert.equal((await Service.cultivationMaterialMetadata()).get(104003).n,"Hero's Wit");
     assert.equal(await Service.exportArchive(archive),initial);
-    model.saveScore(scoreEdit,scoreEdit.profile);
+    await model.saveScore(scoreEdit,scoreEdit.profile);
     await model.importSnapshot(archive,prepared);
     assert.equal(model.allItems[0].itemId,11501);
   } finally {
@@ -1643,7 +1644,7 @@ test('a Windows copy updates only the picker, and imported scores refresh filter
     await mounted.notify('backpackScoreVersion'); // character-only preference, no profile revision
     assert.equal(view.itemKey(piece),key);assert.equal(page.showSheet,true);
     const profile=BackpackScoreProfile.create(1);profile.name='导入评分';
-    const imported=scores.save(profile,view.scoreSettings.revision);
+    const imported=await scores.save(profile,view.scoreSettings.revision);
     await mounted.notify('backpackScoreVersion');await mounted.inspection;
     assert.equal(page.showSheet,false);assert.equal(page.selected,piece);
     assert.notEqual(view.itemKey(piece),key);assert.equal(piece.score.profileName,'导入评分');
@@ -1705,7 +1706,7 @@ test('restoring the same IDs and JSON cancels outstanding decisions, details and
     await assert.rejects(view.syncMaterials(owner,project,true,async()=>true,()=>true),/档案已改变/);
     await assert.rejects(view.importSnapshot(id,prepared),/目标档案已更改/);
     assert.equal(await view.reviewFile(owner,uiif([]),async()=>true,()=>true),undefined);
-    assert.throws(()=>view.saveScore(edit,edit.profile),/档案或页面已改变/);
+    await assert.rejects(view.saveScore(edit,edit.profile),/档案或页面已改变/);
     assert.equal(writes,before);assert.equal((await Repo.getItems(id)).length,2);
     page.aboutToDisappear();
   } finally {Service.describe=describe;await Repo.deleteArchive(id);}
@@ -2128,7 +2129,7 @@ test('a replacement with the same backpack header rejects old dialogs and edit o
     await assert.rejects(view.select(id),/已变更/);
     await assert.rejects(Repo.createArchive('busy','100000004'),/已变更/);
     await assert.rejects(view.importSnapshot(id,prepared),/已变更/);
-    assert.throws(()=>view.saveScore(score,score.profile),/页面已改变/);
+    await assert.rejects(view.saveScore(score,score.profile),/页面已改变/);
     assert.equal(writes,start);
     restore.finish(false);
     assert.equal(await view.exportArchive(id),await Service.exportArchive(id));

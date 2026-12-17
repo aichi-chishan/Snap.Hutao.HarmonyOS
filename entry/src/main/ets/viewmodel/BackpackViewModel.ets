@@ -209,7 +209,7 @@ export class BackpackViewModel {
 
   beginScoreEdit(): BackpackScoreEdit {
     if (!this.active || this.loading || this.currentId <= 0) { throw new Error('请先选择背包档案'); }
-    this.scoreSettings = BackpackScoreService.load();
+    this.refreshScores();
     const edit: BackpackScoreEdit = new BackpackScoreEdit();
     edit.archiveId = this.currentId;
     edit.generation = this.generation;
@@ -218,10 +218,11 @@ export class BackpackViewModel {
     return edit;
   }
 
-  saveScore(edit: BackpackScoreEdit, profile: BackpackScoreProfile, deletedIds: string[] = []): void {
+  async saveScore(edit: BackpackScoreEdit, profile: BackpackScoreProfile, deletedIds: string[] = []): Promise<boolean> {
     this.verifyScoreOwner(edit);
-    this.scoreSettings = BackpackScoreService.save(profile, edit.settingsRevision, deletedIds);
-    this.recalculateScores(this.allItems.slice());
+    await BackpackScoreService.save(profile, edit.settingsRevision, deletedIds);
+    // The storage watcher may have already refreshed this window synchronously.
+    return edit.archiveId === this.currentId && edit.generation === this.generation && this.refreshScores();
   }
 
   private verifyScoreOwner(edit: BackpackScoreEdit): void {

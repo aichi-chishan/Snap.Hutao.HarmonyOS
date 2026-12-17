@@ -5,13 +5,32 @@ import { BackpackScoreProfile, BackpackScoreSettings, CharacterScoreOption } fro
 export class BackpackScoreService {
   static readonly KEY: string = 'app.backpack.score_profiles.v1';
   private static readonly CHARACTER_KEY_PREFIX: string = 'app.relic.score.option.';
+  private static pending: Map<string, string> | undefined = undefined;
+
+  /** putSync is visible before flush completes. Other windows must still read the committed values. */
+  static read(key: string): string {
+    return BackpackScoreService.pending?.get(key) ?? PreferencesStore.getString(key, '');
+  }
+
+  /** Imports and local edits share the same rollback boundary. The importer publishes its own signal. */
+  static async writeSettings(values: Record<string, string>): Promise<void> {
+    if (BackpackScoreService.pending !== undefined) { throw new Error('评分方案正在保存，请稍后重试'); }
+    const before: Map<string, string> = new Map<string, string>();
+    for (const key of Object.keys(values)) { before.set(key, PreferencesStore.getString(key, '')); }
+    BackpackScoreService.pending = before;
+    try {
+      await PreferencesStore.saveImportedScores(values);
+    } finally {
+      BackpackScoreService.pending = undefined;
+    }
+  }
 
   static characterKey(avatarId: number): string {
     return `${BackpackScoreService.CHARACTER_KEY_PREFIX}${avatarId}`;
   }
 
   static load(): BackpackScoreSettings {
-    const raw: string = PreferencesStore.getString(BackpackScoreService.KEY, '');
+    const raw: string = BackpackScoreService.read(BackpackScoreService.KEY);
     if (raw.length === 0) { return new BackpackScoreSettings(); }
     try {
       if (raw.length > 65536) { throw new Error('评分配置过大'); }
@@ -57,31 +76,49 @@ export class BackpackScoreService {
   static characterOption(avatarId: number, settings: BackpackScoreSettings,
     options: CharacterScoreOption[]): CharacterScoreOption {
     const preferenceKey: string = BackpackScoreService.characterKey(avatarId);
-    let key: string = PreferencesStore.getString(preferenceKey, '');
+    let key: string = BackpackScoreService.read(preferenceKey);
     if (key.length === 0 && settings.warning.length === 0 &&
       PreferencesStore.getNumber(`relic.score.algorithm.${avatarId}`, 0) === 2) {
       // The old option followed the active backpack profile. Remember its current target on migration.
       key = settings.activeId.length > 0 ? `saved:${settings.activeId}` : 'preset:0';
-      BackpackScoreService.setCharacterOption(avatarId, key);
+      // Migration records an existing choice, not a user change. Never overwrite a pending choice.
+      if (!BackpackScoreService.pending?.has(preferenceKey)) { PreferencesStore.setString(preferenceKey, key); }
     }
     return options.find((option: CharacterScoreOption): boolean => option.key === key) ?? options[0];
   }
 
-  static setCharacterOption(avatarId: number, key: string): void {
-    PreferencesStore.setString(BackpackScoreService.characterKey(avatarId), key);
+  static async setCharacterOption(avatarId: number, key: string): Promise<void> {
+    const values: Record<string, string> = {};
+    values[BackpackScoreService.characterKey(avatarId)] = key;
+    await BackpackScoreService.persist(values);
   }
 
-  static save(profile: BackpackScoreProfile, revision: number, deletedIds: string[] = []): BackpackScoreSettings {
+  static async save(profile: BackpackScoreProfile, revision: number, deletedIds: string[] = [],
+    avatarId?: number): Promise<BackpackScoreSettings> {
     BackpackScoreProfile.validate(profile);
     const settings: BackpackScoreSettings = BackpackScoreService.forEdit(revision);
+    const original: string = JSON.stringify(settings);
     if (deletedIds.length > 0) {
       settings.profiles = settings.profiles.filter((saved: BackpackScoreProfile): boolean => !deletedIds.includes(saved.id));
       if (deletedIds.includes(settings.activeId)) { settings.activeId = ''; }
     }
-    if (BackpackScoreProfile.isTransientDefault(profile)) {
-      if (deletedIds.length > 0) { BackpackScoreService.persist(settings); }
-      return settings;
+    const transient: boolean = BackpackScoreProfile.isTransientDefault(profile);
+    if (!transient) { BackpackScoreService.applyProfile(settings, profile); }
+    const values: Record<string, string> = {};
+    if (JSON.stringify(settings) !== original) {
+      settings.revision++;
+      const encoded: string = JSON.stringify(settings);
+      if (encoded.length > 65536 || !Number.isSafeInteger(settings.revision)) { throw new Error('评分配置过大'); }
+      values[BackpackScoreService.KEY] = encoded;
     }
+    if (avatarId !== undefined) {
+      values[BackpackScoreService.characterKey(avatarId)] = transient ? 'preset:0' : 'saved:' + settings.activeId;
+    }
+    await BackpackScoreService.persist(values);
+    return settings;
+  }
+
+  private static applyProfile(settings: BackpackScoreSettings, profile: BackpackScoreProfile): void {
     const next: BackpackScoreProfile = BackpackScoreProfile.clone(profile);
     const index: number = settings.profiles.findIndex((value: BackpackScoreProfile): boolean => value.id === next.id);
     if (next.id.length > 0 && index < 0) { throw new Error('评分配置已删除，请重新打开编辑'); }
@@ -93,8 +130,6 @@ export class BackpackScoreService {
     }
     settings.activeId = next.id;
     BackpackScoreService.sortProfiles(settings.profiles);
-    BackpackScoreService.persist(settings);
-    return settings;
   }
 
   private static sortProfiles(profiles: BackpackScoreProfile[]): void {
@@ -109,8 +144,10 @@ export class BackpackScoreService {
     return settings;
   }
 
-  private static persist(settings: BackpackScoreSettings): void {
-    settings.revision++;
-    PreferencesStore.setString(BackpackScoreService.KEY, JSON.stringify(settings));
+  private static async persist(values: Record<string, string>): Promise<void> {
+    if (!Object.keys(values).some((key: string): boolean => BackpackScoreService.read(key) !== values[key])) { return; }
+    await BackpackScoreService.writeSettings(values);
+    const version: number = AppStorage.get<number>('backpackScoreVersion') ?? 0;
+    AppStorage.setOrCreate<number>('backpackScoreVersion', version + 1);
   }
 }

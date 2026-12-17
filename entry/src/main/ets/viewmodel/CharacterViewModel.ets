@@ -405,18 +405,27 @@ export class CharacterViewModel {
     return Number.isFinite(value) ? value : 0;
   }
 
-  loadScoreOptions(avatarId: number): void {
+  loadScoreOptions(avatarId: number): boolean {
+    const previous: BackpackScoreSettings = this.scoreSettings;
+    const previousKey: string = this.scoreOptions[this.scoreOptionIndex]?.key ?? '';
     this.scoreSettings = BackpackScoreService.load();
     const options: CharacterScoreOption[] = BackpackScoreService.characterOptions(this.scoreSettings);
     this.scoreOptionIndex = options.indexOf(BackpackScoreService.characterOption(avatarId, this.scoreSettings, options));
     this.scoreOptions = options;
+    return previous.revision !== this.scoreSettings.revision || previous.warning !== this.scoreSettings.warning ||
+      previousKey !== options[this.scoreOptionIndex]?.key;
   }
 
-  selectScoreOption(avatarId: number, index: number): void {
+  async selectScoreOption(avatarId: number, index: number): Promise<void> {
     const option: CharacterScoreOption | undefined = this.scoreOptions[index];
-    if (avatarId !== this.selectedId || option === undefined) { return; }
-    BackpackScoreService.setCharacterOption(avatarId, option.key);
-    this.scoreOptionIndex = index;
+    if (!this.active || avatarId !== this.selectedId || option === undefined || index === this.scoreOptionIndex) { return; }
+    const settings: BackpackScoreSettings = BackpackScoreService.load();
+    if (settings.revision !== this.scoreSettings.revision || settings.warning !== this.scoreSettings.warning) {
+      throw new Error('评分设置已改变，请重新打开编辑');
+    }
+    const options: CharacterScoreOption[] = this.scoreOptions;
+    await BackpackScoreService.setCharacterOption(avatarId, option.key);
+    if (this.active && avatarId === this.selectedId && this.scoreOptions === options) { this.loadScoreOptions(avatarId); }
   }
 
   scoreWeights(avatarId: number): number[] | undefined {
@@ -434,12 +443,12 @@ export class CharacterViewModel {
     return edit;
   }
 
-  saveScore(avatarId: number, edit: BackpackScoreEdit, profile: BackpackScoreProfile, deletedIds: string[]): void {
-    if (avatarId !== this.selectedId) { throw new Error('所选角色已改变，请重新打开评分设置'); }
-    const settings: BackpackScoreSettings = BackpackScoreService.save(profile, edit.settingsRevision, deletedIds);
-    const key: string = BackpackScoreProfile.isTransientDefault(profile) ? 'preset:0' : `saved:${settings.activeId}`;
-    BackpackScoreService.setCharacterOption(avatarId, key);
-    this.loadScoreOptions(avatarId);
+  async saveScore(avatarId: number, edit: BackpackScoreEdit, profile: BackpackScoreProfile,
+    deletedIds: string[]): Promise<void> {
+    if (!this.active || avatarId !== this.selectedId) { throw new Error('所选角色已改变，请重新打开评分设置'); }
+    const options: CharacterScoreOption[] = this.scoreOptions;
+    await BackpackScoreService.save(profile, edit.settingsRevision, deletedIds, avatarId);
+    if (this.active && avatarId === this.selectedId && this.scoreOptions === options) { this.loadScoreOptions(avatarId); }
   }
 
   private syncCurrentDetail(): void {

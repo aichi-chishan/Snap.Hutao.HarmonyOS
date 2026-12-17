@@ -102,7 +102,7 @@ function harness() {
         },
       };
     }
-    loadScoreOptions() { this.scoreLoads++; }
+    loadScoreOptions() { this.scoreLoads++; return true; }
     scoreWeights() { return undefined; }
   }
   class DraftModel {

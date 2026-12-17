@@ -99,6 +99,7 @@ export struct BackpackPage {
   private readingProjects: number = -1;
   @State editCount: string = '';
   @State scoreEdit: BackpackScoreEdit = new BackpackScoreEdit();
+  private savingScore: BackpackScoreEdit | undefined = undefined;
   private source: SimpleDataSource<BackpackItem> = new SimpleDataSource<BackpackItem>([]);
   @State private loadoutOwner: number = 0;
   private loadoutEpoch: number = 0;
@@ -276,7 +277,7 @@ export struct BackpackPage {
 
   private scoresChanged(): void {
     if (!this.attached || !this.vm.refreshScores()) { return; }
-    if (this.sheetMode === 'score') {
+    if (this.sheetMode === 'score' && this.savingScore !== this.scoreEdit) {
       this.showSheet = false;
       this.sheetMode = '';
       this.scoreEdit = new BackpackScoreEdit();
@@ -418,15 +419,22 @@ export struct BackpackPage {
       if (this.scoreEdit === edit) { this.saveScore(profile, deletedIds); }
     };
   }
-  private saveScore(profile: BackpackScoreProfile, deletedIds: string[]): void {
-    if (!this.available() || !this.showSheet || this.sheetMode !== 'score') { return; }
+  private async saveScore(profile: BackpackScoreProfile, deletedIds: string[]): Promise<void> {
+    if (!this.available() || !this.showSheet || this.sheetMode !== 'score' || this.savingScore !== undefined) { return; }
+    const edit: BackpackScoreEdit = this.scoreEdit;
+    this.savingScore = edit;
     try {
-      this.vm.saveScore(this.scoreEdit, profile, deletedIds);
+      const changed: boolean = await this.vm.saveScore(edit, profile, deletedIds);
+      if (changed && this.attached) { this.refreshScoreRows(); }
+      if (!this.available() || this.scoreEdit !== edit || !this.showSheet || this.sheetMode !== 'score') { return; }
       this.showSheet = false;
-      this.refreshScoreRows();
       this.toast(BackpackScoreProfile.isTransientDefault(profile) && this.vm.scoreSettings.activeId.length > 0 ?
         $r('app.string.bag_score_unchanged') : $r('app.string.bag_score_applied'));
-    } catch (_) { this.toast($r('app.string.bag_score_save_error')); }
+    } catch (_) {
+      if (this.available() && this.scoreEdit === edit && this.showSheet && this.sheetMode === 'score') {
+        this.toast($r('app.string.bag_score_save_error'));
+      }
+    } finally { this.savingScore = undefined; }
   }
 
   private availableSortKeys(): string[] {

@@ -24,6 +24,14 @@
 
 相关回归见 [武器与文本](../tests/character-accuracy.cjs)、[角色资料归属](../tests/character-loading.cjs) 和 [导出菜单](../tests/character-page-actions.cjs)。设备验收时可分别用简体中文和英文打开同一快照，检查推算标记、筛选结果顺序、复制失败提示，以及连续切换资料后的剪贴板内容。
 
+## 多窗口评分
+
+背包按当前启用的方案计算，角色可以单独选择米游社推荐属性、预设或已保存的方案。选择按角色编号和方案标识保存，不按下拉菜单的位置或显示名称匹配。删除被引用的方案后，对应角色回到推荐属性。对照 Windows Remastered `ae39e13cf` 的 [背包评分](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/Backpack/BackpackViewModel.cs#L312-L324)和[角色方案](https://github.com/SnapHutaoRemasteringProject/Snap.Hutao.Remastered/blob/ae39e13cfd48fecf7adb5d5d5e45066cce9db5bb/src/Snap.Hutao.Remastered/Snap.Hutao.Remastered/ViewModel/AvatarProperty/AvatarPropertyViewModel.cs#L309-L346)。
+
+从角色页保存时，方案与该角色的选择一起写入。写盘完成前，其他窗口仍读取上次成功的设置；失败会回滚，不发布刷新。只切换角色的评分选项不重算背包。旧菜单在切换角色、列表更新或恢复档案后失效。
+
+[离线测试](../tests/backpack-scoring.cjs)核对多窗口的显示分、导出文本、写盘失败与旧回调。API 26 设备上可在两窗口打开同一角色，另开背包修改权重并删除方案，核对分数、复制文本和筛选结果；再打开下拉菜单后切换角色，确认旧菜单不能改写新角色的选择。
+
 ## 用已有角色资料规划
 
 打开「养成计划」后，先显示当前账号和国服 UID 对应的本机角色。断网时仍可搜索、勾选和编辑目标。勾选会跟随角色编号，刷新后的顺序变化不会影响选择。已确认的空名单会清掉原有角色，缺少资料时可重试。

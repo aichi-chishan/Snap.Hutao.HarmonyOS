@@ -6,7 +6,7 @@ import { BackpackScoreService } from './BackpackScoreService';
 
 export class WindowsScoreService {
   private static assigned(avatarId: number): boolean {
-    return PreferencesStore.getString(BackpackScoreService.characterKey(avatarId), '').length > 0 ||
+    return BackpackScoreService.read(BackpackScoreService.characterKey(avatarId)).length > 0 ||
       PreferencesStore.getNumber(`relic.score.algorithm.${avatarId}`, -1) !== -1;
   }
 
@@ -17,7 +17,7 @@ export class WindowsScoreService {
 
   /** No writes during preview. Existing profiles and per-character choices take precedence. */
   static plan(scores: WindowsScores): void {
-    const raw: string = PreferencesStore.getString(BackpackScoreService.KEY, '');
+    const raw: string = BackpackScoreService.read(BackpackScoreService.KEY);
     const settings: BackpackScoreSettings = BackpackScoreService.load();
     if (settings.warning) { throw new WindowsImportError(WindowsImportIssue.Conflict); }
     scores.expected = raw;
@@ -59,7 +59,7 @@ export class WindowsScoreService {
   }
 
   static async commit(scores: WindowsScores): Promise<number> {
-    if (PreferencesStore.getString(BackpackScoreService.KEY, '') !== scores.expected) {
+    if (BackpackScoreService.read(BackpackScoreService.KEY) !== scores.expected) {
       throw new WindowsImportError(WindowsImportIssue.Changed);
     }
     for (const choice of scores.choices) {
@@ -70,7 +70,7 @@ export class WindowsScoreService {
     }
     const count: number = scores.additions + scores.assignments;
     if (count > 0) {
-      try { await PreferencesStore.saveImportedScores(scores.values); }
+      try { await BackpackScoreService.writeSettings(scores.values); }
       catch (_) { throw new WindowsImportError(WindowsImportIssue.Write); }
     }
     return count;

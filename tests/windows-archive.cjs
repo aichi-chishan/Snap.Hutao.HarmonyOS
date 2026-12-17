@@ -442,9 +442,9 @@ test('a changed selection or profile stops a reviewed import, and exact weights 
   const h=make(),{model:m,I,w,source}=h;seedScores(h);
   const settings=h.load('service/BackpackScoreService').BackpackScoreService;
   const profile=h.load('model/BackpackScore').BackpackScoreProfile;
-  const local=settings.save(profile.create(1),0);const original=w.liveCache.get(settings.KEY);
+  const local=await settings.save(profile.create(1),0);const original=w.liveCache.get(settings.KEY);
   await h.choose();const key=m.archives[0].key();await m.prepare(key);
-  settings.setCharacterOption(10000004,'preset:4');await m.confirm();
+  await settings.setCharacterOption(10000004,'preset:4');await m.confirm();
   assert.equal(m.issue,I.Changed);assert.equal(m.selected,undefined);assert.equal(w.liveCache.get(settings.KEY),original);
   await m.prepare(key);w.liveCache.set(settings.KEY,'broken');await m.confirm();assert.equal(m.issue,I.Changed);
   await m.prepare(key);assert.equal(m.issue,I.Conflict);w.liveCache.set(settings.KEY,original);

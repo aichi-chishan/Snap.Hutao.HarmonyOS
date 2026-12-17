@@ -102,7 +102,9 @@ export struct CharacterPage {
   @State private selectedConstellation: CharacterNameCardConstellation | undefined = undefined;
   @State showScoreSheet: boolean = false;
   @State scoreEdit: BackpackScoreEdit = new BackpackScoreEdit();
+  @State private scorePickerRetry: number = 0;
   private scoreEditAvatarId: number = 0;
+  private savingScore: boolean = false;
   /** 当前选中角色 id（页面态） */
   @State @Watch('refreshRosterMarks') selectedId: number = 0;
   @State @Watch('keepFilteredSelection') charTokens: CharacterFilterToken[] = [];
@@ -128,9 +130,9 @@ export struct CharacterPage {
 
   private onScoresChanged(): void {
     if (!this.attached) { return; }
+    if (this.currentDetail !== undefined && !this.vm.loadScoreOptions(this.currentDetail.id)) { return; }
     this.showScoreSheet = false;
     this.scoreEditAvatarId = 0;
-    if (this.currentDetail !== undefined) { this.vm.loadScoreOptions(this.currentDetail.id); }
   }
 
   private browseArchives(): void {
@@ -613,12 +615,14 @@ export struct CharacterPage {
 
   @Builder
   scoreSelect() {
-    Select(this.scoreSelectOptions()).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
-      .font({ size: 13 }).selected(this.vm.scoreOptionIndex)
-      .value(this.scoreLabel(this.vm.scoreOptions[this.vm.scoreOptionIndex]))
-      .width(this.isWide ? 148 : undefined).layoutWeight(this.isWide ? 0 : 1).height(36)
-      .enabled(this.currentDetail !== undefined).accessibilityDescription($r('app.string.ui_avatar_property_score_algorithm'))
-      .hoverEffect(HoverEffect.Highlight).onSelect((index: number): void => this.setScoreOption(index))
+    ForEach([this.scorePickerKey()], (owner: string) => {
+      Select(this.scoreSelectOptions()).attributeModifier(new SelectMaterialModifier(this.surfaceMode, this.surfaceLevel))
+        .font({ size: 13 }).selected(this.vm.scoreOptionIndex)
+        .value(this.scoreLabel(this.vm.scoreOptions[this.vm.scoreOptionIndex]))
+        .width(this.isWide ? 148 : undefined).layoutWeight(this.isWide ? 0 : 1).height(36)
+        .enabled(this.currentDetail !== undefined).accessibilityDescription($r('app.string.ui_avatar_property_score_algorithm'))
+        .hoverEffect(HoverEffect.Highlight).onSelect((index: number): void => { this.setScoreOption(owner, index); })
+    }, (owner: string): string => owner)
   }
 
   @Builder
@@ -1452,9 +1456,21 @@ export struct CharacterPage {
     return this.vm.scoreOptions.map((option: CharacterScoreOption): SelectOption => ({ value: this.scoreLabel(option) }));
   }
 
-  private setScoreOption(index: number): void {
-    if (this.currentDetail !== undefined) {
-      this.vm.selectScoreOption(this.currentDetail.id, index);
+  /** The same menu position can mean another saved profile after a rename or deletion. */
+  private scorePickerKey(): string {
+    return [this.selectedId, this.detailRevision, this.restoreVersion, this.scoreVersion,
+      this.vm.scoreSettings.revision, this.vm.scoreOptionIndex, this.scorePickerRetry].join(':');
+  }
+
+  private async setScoreOption(owner: string, index: number): Promise<void> {
+    if (!this.attached || !this.routeVisible || this.showScoreSheet || this.currentDetail === undefined ||
+      this.currentDetail.id !== this.selectedId || owner !== this.scorePickerKey()) { return; }
+    try {
+      await this.vm.selectScoreOption(this.currentDetail.id, index);
+    } catch (_) {
+      if (!this.attached || !this.routeVisible || owner !== this.scorePickerKey()) { return; }
+      this.scorePickerRetry++;
+      this.toast($r('app.string.bag_score_save_error'));
     }
   }
 
@@ -1471,16 +1487,21 @@ export struct CharacterPage {
     };
   }
 
-  private saveScore(profile: BackpackScoreProfile, deletedIds: string[]): void {
-    if (!this.attached || !this.routeVisible || !this.showScoreSheet || this.currentDetail?.id !== this.scoreEditAvatarId) {
+  private async saveScore(profile: BackpackScoreProfile, deletedIds: string[]): Promise<void> {
+    if (!this.attached || !this.routeVisible || !this.showScoreSheet || this.savingScore ||
+      this.currentDetail?.id !== this.scoreEditAvatarId) {
       return;
     }
+    const edit: BackpackScoreEdit = this.scoreEdit;
+    this.savingScore = true;
     try {
-      this.vm.saveScore(this.scoreEditAvatarId, this.scoreEdit, profile, deletedIds);
-      this.showScoreSheet = false;
-    } catch (e) {
-      this.toast((e as Error).message);
-    }
+      await this.vm.saveScore(this.scoreEditAvatarId, edit, profile, deletedIds);
+      if (this.attached && this.scoreEdit === edit) { this.showScoreSheet = false; }
+    } catch (_) {
+      if (this.attached && this.routeVisible && this.showScoreSheet && this.scoreEdit === edit) {
+        this.toast($r('app.string.bag_score_save_error'));
+      }
+    } finally { this.savingScore = false; }
   }
 
   @Builder

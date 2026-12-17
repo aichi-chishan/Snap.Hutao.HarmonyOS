@@ -7,12 +7,32 @@ const test = require('node:test');
 const ts = require(process.env.TYPESCRIPT_PATH || '../ci/node_modules/typescript');
 const root = path.resolve(__dirname, '../entry/src/main/ets');
 const preferences = new Map();
+const scoreEvents = [];
+let onScore, flushScores;
+const storage = {
+  get: key => key === 'backpackScoreVersion' ? scoreEvents.length : undefined,
+  setOrCreate(key, version) {
+    assert.equal(key, 'backpackScoreVersion');
+    assert.equal(version, scoreEvents.length + 1);
+    scoreEvents.push(new Map(preferences));
+    onScore?.(version);
+  }
+};
 const archives = [{ id: 1, name: 'first', uid: '100000001', isSelected: true }, { id: 2, name: 'second', uid: '100000002' }];
 let items = [];
 const mocks = {
   PreferencesStore: { getString: (key, fallback) => preferences.get(key) ?? fallback,
     getNumber: (key, fallback) => preferences.get(key) ?? fallback,
-    setString: (key, value) => preferences.set(key, value) },
+    setString: (key, value) => preferences.set(key, value),
+    async saveImportedScores(values) {
+      const before = new Map(preferences);
+      for (const [key,value] of Object.entries(values)) preferences.set(key,value);
+      try { await flushScores?.(); } catch (error) {
+        preferences.clear();
+        for (const [key,value] of before) preferences.set(key,value);
+        throw error;
+      }
+    } },
   BackpackService: { currentArchive: () => true, getArchives: async () => archives, getProjects: async () => [], getItems: async () => items },
 };
 const cache = new Map();
@@ -25,7 +45,7 @@ function load(relative) {
   assert.equal(compiled.diagnostics.length, 0, file);
   const module = { exports: {} }; cache.set(file, module);
   const requireLocal = name => mocks[path.basename(name)] ? { [path.basename(name)]: mocks[path.basename(name)] } : load(path.resolve(path.dirname(file), name));
-  vm.runInThisContext('(function(require,module,exports){' + compiled.outputText + '\n})', { filename: file })(requireLocal, module, module.exports);
+  vm.runInThisContext('(function(require,module,exports,AppStorage){' + compiled.outputText + '\n})', { filename: file })(requireLocal, module, module.exports, storage);
   return module.exports;
 }
 const { BackpackScoreProfile: Profile, BackpackScoring: Scoring, BackpackStatState: State } = load('model/BackpackScore');
@@ -72,7 +92,7 @@ function scoreSurface() {
   const { ReliquaryScoreEditor: Editor } = compile(editor, {
     BackpackLabels: labels, StorageProp: () => () => {}, Watch: () => () => {}, Prop() {}, State() {},
   });
-  const start = backpackPage.indexOf('  private saveScore(');
+  const start = backpackPage.indexOf('  private async saveScore(');
   const save = backpackPage.slice(start, backpackPage.indexOf('\n  }', start) + 4);
   const { Page } = compile('export class Page {\n' + save + '\n}', {});
   return { labels, Editor, Page, locale };
@@ -142,50 +162,160 @@ test('every scaling preset uses the expected coefficient and unknown affixes nev
     const profile = Profile.create(0); profile.weights[0] = bad; assert.throws(() => Scoring.calculate([501202], profile));
   }
 });
-test('local profile save/clone/reload/delete enforces one active choice and safe fallback', () => {
+test('local profile save/clone/reload/delete enforces one active choice and safe fallback', async () => {
   preferences.clear();
-  assert.equal(Settings.save(Profile.create(0), 0).profiles.length, 0);
+  assert.equal((await Settings.save(Profile.create(0), 0)).profiles.length, 0);
   assert.equal(preferences.size, 0);
   const profile = Profile.create(2); profile.name = 'HP build';
-  let state = Settings.save(profile, 0);
+  let state = await Settings.save(profile, 0);
   assert.equal(state.profiles.length, 1); assert.ok(state.activeId.length > 0);
   const id = state.activeId; assert.equal(Settings.active(Settings.load()).name, 'HP build');
   const draft = Settings.active(state); draft.weights[0] = .3;
   assert.equal(Settings.active(Settings.load()).weights[0], 1);
-  state = Settings.save(draft, state.revision); assert.equal(state.activeId, id); assert.equal(state.profiles.length, 1);
-  assert.throws(() => Settings.save(draft, 0), /已改变/);
-  state = Settings.save(Profile.create(4), state.revision); assert.equal(state.profiles.length, 2);
+  state = await Settings.save(draft, state.revision); assert.equal(state.activeId, id); assert.equal(state.profiles.length, 1);
+  await assert.rejects(Settings.save(draft, 0), /已改变/);
+  state = await Settings.save(Profile.create(4), state.revision); assert.equal(state.profiles.length, 2);
   assert.equal(Profile.displayName(Settings.active(state)), '精通流');
-  state = Settings.save(Profile.create(0), state.revision, [state.activeId]); assert.equal(state.activeId, '');
+  state = await Settings.save(Profile.create(0), state.revision, [state.activeId]); assert.equal(state.activeId, '');
   assert.deepEqual(Settings.active(Settings.load()).weights, Profile.create(0).weights);
   assert.equal(state.profiles[0].id, id);
 });
-test('character options bind by preset or saved configuration ID and fall back after deletion', () => {
+test('character options bind by preset or saved configuration ID and fall back after deletion', async () => {
   preferences.clear();
-  let state = Settings.save(Profile.create(1), 0);
+  let state = await Settings.save(Profile.create(1), 0);
   const attackId = state.activeId;
   const option = id => Settings.characterOption(id, state, Settings.characterOptions(state));
   assert.deepEqual(Settings.characterOptions(state).map(o => o.label),
     ['米游社推荐属性', '通用', '攻双暴', '生双暴', '防双暴', '精通流', '攻双暴']);
   assert.equal(option(10000001).key, 'recommend');
-  Settings.setCharacterOption(10000001, 'preset:2');
+  await Settings.setCharacterOption(10000001, 'preset:2');
   assert.deepEqual(option(10000001).profile.weights, Profile.create(2).weights);
   preferences.set('relic.score.algorithm.10000002', 2);
   assert.equal(option(10000002).key, `saved:${attackId}`);
-  state = Settings.save(Profile.create(4), state.revision);
+  state = await Settings.save(Profile.create(4), state.revision);
   assert.equal(option(10000002).key, `saved:${attackId}`);
-  state = Settings.save(Profile.create(0), state.revision, [attackId]);
+  state = await Settings.save(Profile.create(0), state.revision, [attackId]);
   assert.equal(option(10000002).key, 'recommend');
   assert.equal(option(10000001).key, 'preset:2');
   assert.equal(Profile.displayName(Settings.active(state)), '精通流');
 });
-test('corrupt or unsupported settings remain unchanged and disable writes', () => {
+// Use the actual picker, storage watcher, per-character VM and copy operation; only native presentation
+// and the unrelated weapon/skill/name catalogs are replaced here.
+function characterWindow(avatarId) {
+  const source = name => fs.readFileSync(path.join(root,name+'.ets'),'utf8').replaceAll('\r\n','\n');
+  const methods = (file, names) => names.map(name => {
+    const text = source(file), start = text.search(new RegExp('^  (?:private )?(?:async )?'+name+'\\(', 'm'));
+    const end = text.indexOf('\n  }', start);
+    assert.ok(start>=0 && end>start, name);
+    return text.slice(start,end+4);
+  }).join('\n');
+  const scores = load('model/BackpackScore'), relics = load('common/ReliquaryScore');
+  const ports = {
+    WikiMetaService:{getAvatars:async()=>[],avatarOf:()=>undefined},
+    SkillLevelLabels:class {},SkillLevelService:{formatDetail:()=>''},
+    CharacterRelicNames:class { async load() {} label(){return 'fixture';} },
+    CharacterWeaponService:class { async resolve(){return {id:0};} },
+    ...scores,...relics
+  };
+  const code = source('service/CharacterExportService') + '\nexport class Model {\n' +
+    methods('viewmodel/CharacterViewModel',['beginTextExport','loadScoreOptions','selectScoreOption','scoreWeights','beginScoreEdit','saveScore']) +
+    '\n}\nexport class Page {\n' + methods('pages/CharacterPage',
+      ['scorePickerKey','setScoreOption','onScoresChanged','relicScoreOf','totalRelicScore']) + '\n}';
+  const compiled = ts.transpileModule(code, {reportDiagnostics:true, compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+  assert.equal(compiled.diagnostics.length,0);
+  const exports = {};
+  vm.runInNewContext(compiled.outputText, {exports,require:()=>ports,...ports,BackpackScoreService:Settings,$r:id=>id});
+  const model = Object.assign(new exports.Model(),{active:true,archiveId:1,selectedId:avatarId,
+    scoreSettings:Settings.load(),scoreOptions:[],scoreOptionIndex:0});
+  model.loadScoreOptions(avatarId);
+  const detail = {id:avatarId,name:'fixture',weapon:{},selectedProperties:[],recommend:{energyType:'',subProperties:[]},
+    reliquaries:[{pos:1,rarity:5,level:20,mainProperty:{propertyType:'2',value:'10'},
+      subProperties:[{propertyType:'6',value:'5.83%'}]}]};
+  const page = Object.assign(new exports.Page(),{vm:model,attached:true,routeVisible:true,selectedId:avatarId,
+    currentDetail:detail,detailRevision:1,restoreVersion:0,scorePickerRetry:0,scoreVersion:scoreEvents.length,
+    errors:[],toast(message){this.errors.push(message);}});
+  page.copy = () => {
+    const version=page.scoreVersion;
+    return model.beginTextExport(()=>version===page.scoreVersion).text([detail],name=>name,new exports.CharacterExportLabels());
+  };
+  return page;
+}
+
+test('two score windows publish one durable edit, refresh display and export together, and reject old menu positions', async () => {
+  preferences.clear(); scoreEvents.length=0;
+  const avatar=10000001, other=10000002;
+  const first=characterWindow(avatar), second=characterWindow(avatar);
+  items=[relic('score-window',[501064])];
+  const bag=new BackpackViewModel(); await bag.load(1);
+  const initial=bag.itemKey(bag.allItems[0]);
+  let recalculations=0;
+  onScore=version=>{
+    for (const page of [first,second]) { page.scoreVersion=version;page.onScoresChanged(); }
+    if (bag.refreshScores()) recalculations++;
+  };
+  try {
+    const edit=first.vm.beginScoreEdit(avatar), oldMenu=second.scorePickerKey();
+    let release;
+    flushScores=()=>new Promise(resolve=>{release=resolve;});
+    const applying=first.vm.saveScore(avatar,edit,Profile.create(1),[]);
+    assert.ok(preferences.has(Settings.KEY),'putSync has run');
+    assert.equal(Settings.load().revision,0,'pending values are not a committed snapshot');
+    assert.equal(Settings.read(Settings.characterKey(avatar)),'');
+    assert.equal(scoreEvents.length,0);assert.equal(bag.itemKey(bag.allItems[0]),initial);
+    await assert.rejects(Settings.save(Profile.create(2),0),/正在保存/);
+    release(); await applying; flushScores=undefined;
+    const id=Settings.load().activeId;
+    assert.equal(scoreEvents.length,1); assert.equal(recalculations,1);
+    assert.equal(scoreEvents[0].get(Settings.characterKey(avatar)),'saved:'+id);
+    assert.equal(JSON.parse(scoreEvents[0].get(Settings.KEY)).activeId,id);
+    close(second.totalRelicScore(),5.83*1.33);close(bag.allItems[0].score.value,second.totalRelicScore());
+    assert.match(await second.copy(),/评分: 7\.8 分/);
+    await second.setScoreOption(oldMenu,3);
+    assert.equal(scoreEvents.length,1,'the old menu cannot switch the new list');
+    const key=bag.itemKey(bag.allItems[0]);
+    const exportBefore=second.vm.beginTextExport(()=>true);
+    await first.setScoreOption(first.scorePickerKey(),3);
+    assert.equal(exportBefore.current(),false);
+    assert.equal(second.totalRelicScore(),0);assert.match(await second.copy(),/评分: 0\.0 分/);
+    assert.equal(bag.itemKey(bag.allItems[0]),key);assert.equal(recalculations,1);
+    const menu=second.scorePickerKey();
+    second.selectedId=second.vm.selectedId=second.currentDetail.id=other; second.detailRevision++;
+    second.vm.loadScoreOptions(other);
+    await second.setScoreOption(menu,1);
+    assert.equal(preferences.has(Settings.characterKey(other)),false);
+    second.showScoreSheet=true;
+    await first.setScoreOption(first.scorePickerKey(),6);
+    assert.equal(second.showScoreSheet,true,'a different character choice must not cancel this draft');
+    const before=new Map(preferences), version=scoreEvents.length;
+    flushScores=async()=>{throw Error('disk full');};
+    await assert.rejects(first.vm.saveScore(avatar,first.vm.beginScoreEdit(avatar),Profile.create(4),[]),/disk full/);
+    await first.setScoreOption(first.scorePickerKey(),2);
+    assert.equal(first.errors.length,1);assert.equal(first.scorePickerRetry,1);
+    assert.deepEqual(preferences,before);assert.equal(scoreEvents.length,version);assert.equal(recalculations,1);
+    assert.match(await first.copy(),/评分: 7\.8 分/);
+    flushScores=undefined;
+    const edited=bag.beginScoreEdit(); edited.profile.weights[2]=0.5;
+    await bag.saveScore(edited,edited.profile);
+    assert.equal(recalculations,2);assert.equal(second.showScoreSheet,false);
+    close(first.totalRelicScore(),5.83*1.33*.5);assert.match(await first.copy(),/评分: 3\.9 分/);
+    const lastKey=bag.itemKey(bag.allItems[0]),unchanged=bag.beginScoreEdit();
+    await bag.saveScore(unchanged,unchanged.profile);
+    assert.equal(bag.itemKey(bag.allItems[0]),lastKey);assert.equal(scoreEvents.length,version+1);
+    await bag.saveScore(bag.beginScoreEdit(),Profile.create(0),[id]);
+    assert.equal(first.vm.scoreOptions[first.vm.scoreOptionIndex].key,'recommend');
+    assert.equal(recalculations,3);assert.equal(scoreEvents.length,version+2);
+    assert.equal(Settings.load().profiles.length,0);
+  } finally { onScore=undefined;flushScores=undefined;preferences.clear(); }
+});
+
+test('corrupt or unsupported settings remain unchanged and disable writes', async () => {
   for (const raw of ['{bad', '{"version":2,"revision":0,"activeId":"","profiles":[]}',
     '{"version":1,"revision":0,"activeId":"missing","profiles":[]}']) {
     preferences.set(Settings.KEY, raw);
     const state = Settings.load(); assert.match(state.warning, /损坏或版本不支持/);
     assert.deepEqual(Settings.active(state).weights, Profile.create(0).weights);
-    assert.throws(() => Settings.save(Profile.create(0), state.revision), /原设置未覆盖/);
+    await assert.rejects(Settings.save(Profile.create(0), state.revision), /原设置未覆盖/);
     assert.equal(preferences.get(Settings.KEY), raw);
   }
   preferences.clear();
@@ -214,19 +344,19 @@ test('editor writes are bound to archive/generation; cancel and stale saves cann
   assert.equal(preferences.size, 0); // Closing the editor never calls save.
   const before = items[0].rawJson;
   model.currentId = 2;
-  assert.throws(() => model.saveScore(edit, Profile.create(1)), /档案或页面已改变/); assert.equal(preferences.size, 0);
+  await assert.rejects(model.saveScore(edit, Profile.create(1)), /档案或页面已改变/); assert.equal(preferences.size, 0);
   await model.load(1); edit = model.beginScoreEdit(); await model.load(1);
-  assert.throws(() => model.saveScore(edit, Profile.create(1)), /档案或页面已改变/);
+  await assert.rejects(model.saveScore(edit, Profile.create(1)), /档案或页面已改变/);
   const oldKey = model.itemKey(model.allItems[0]);
-  edit = model.beginScoreEdit(); model.saveScore(edit, Profile.create(1));
+  edit = model.beginScoreEdit(); await model.saveScore(edit, Profile.create(1));
   const newKey = model.itemKey(model.allItems[0]);
   assert.notEqual(newKey, oldKey, 'the lazy row must bind the newly accepted score');
   close(model.allItems[0].score.value, 3.11 * 2 + 5.83 * 1.33);
   assert.equal(model.allItems[0].rawJson, before);
-  assert.throws(() => model.saveScore(edit, Profile.create(2)), /已改变/);
+  await assert.rejects(model.saveScore(edit, Profile.create(2)), /已改变/);
   assert.equal(model.itemKey(model.allItems[0]), newKey, 'a rejected edit leaves the displayed row unchanged');
   edit = model.beginScoreEdit(); model.invalidate();
-  assert.throws(() => model.saveScore(edit, Profile.create(0), [model.scoreSettings.activeId]), /档案或页面已改变/);
+  await assert.rejects(model.saveScore(edit, Profile.create(0), [model.scoreSettings.activeId]), /档案或页面已改变/);
 });
 test('scoring labels distinguish anonymous presets from literal user names without altering serialized profiles', () => {
   const { labels, locale } = scoreSurface();
@@ -262,12 +392,12 @@ test('scoring labels distinguish anonymous presets from literal user names witho
   assert.equal(labels.scoreSummary(result), '6.2 分'); assert.equal(labels.scoreName(result), '攻双暴');
 });
 
-test('the editor binds saved profiles by ID, keeps renamed text across languages and rejects obsolete callbacks', () => {
+test('the editor binds saved profiles by ID, keeps renamed text across languages and rejects obsolete callbacks', async () => {
   preferences.clear();
   const { Editor, locale } = scoreSurface();
-  const first = Settings.save(Profile.create(1), 0);
+  const first = await Settings.save(Profile.create(1), 0);
   const second = Profile.create(2); second.name = '通用';
-  const settings = Settings.save(second, first.revision);
+  const settings = await Settings.save(second, first.revision);
   const editor = new Editor();
   editor.savedProfiles = settings.profiles;
   editor.initialProfile = settings.profiles.find(row => row.id === first.activeId);
@@ -295,8 +425,9 @@ test('the editor binds saved profiles by ID, keeps renamed text across languages
   assert.equal(editor.draft.weights[4], .7); assert.equal(editor.draft.name, 'My custom profile');
   assert.equal(JSON.stringify(settings), original);
   assert.equal(preferences.get(Settings.KEY), before);
-  editor.onConfirm = (draft, removed) => Settings.save(draft, settings.revision, removed);
-  editor.confirm();
+  let pending;
+  editor.onConfirm = (draft, removed) => { pending = Settings.save(draft, settings.revision, removed); };
+  editor.confirm(); await pending;
   const saved = Settings.load();
   assert.equal(saved.profiles.length, 2); assert.equal(saved.activeId, settings.activeId);
   assert.equal(Settings.active(saved).name, 'My custom profile');
@@ -304,10 +435,10 @@ test('the editor binds saved profiles by ID, keeps renamed text across languages
   assert.deepEqual(Object.keys(Settings.active(saved)).sort(), ['algorithm', 'id', 'name', 'preset', 'weights']);
 });
 
-test('new, cancel, delete and transient General remain staged until acceptance and report the actual active choice', () => {
+test('new, cancel, delete and transient General remain staged until acceptance and report the actual active choice', async () => {
   preferences.clear();
   const { Editor, Page } = scoreSurface();
-  const settings = Settings.save(Profile.create(2), 0), before = preferences.get(Settings.KEY);
+  const settings = await Settings.save(Profile.create(2), 0), before = preferences.get(Settings.KEY);
   const editor = new Editor();
   editor.savedProfiles = settings.profiles; editor.initialProfile = Settings.active(settings);
   editor.aboutToAppear();
@@ -321,14 +452,16 @@ test('new, cancel, delete and transient General remain staged until acceptance a
   editor.addProfile(); editor.selectProfile(0);
   assert.equal(editor.creatingProfile, true); assert.equal(Profile.isTransientDefault(editor.draft), true);
   const notices = [];
-  const page = Object.assign(new Page(), { vm: { scoreSettings: settings, saveScore(edit, profile, deleted) {
-    this.scoreSettings = Settings.save(profile, edit.revision, deleted);
+  const page = Object.assign(new Page(), { vm: { scoreSettings: settings, async saveScore(edit, profile, deleted) {
+    this.scoreSettings = await Settings.save(profile, edit.revision, deleted);
+    return this.scoreSettings.revision !== edit.revision;
   } }, scoreEdit: settings, showSheet: true, sheetMode: 'score', available: () => true,
     refreshScoreRows() {}, toast: message => notices.push(message) });
-  editor.onConfirm = (draft, deleted) => page.saveScore(draft, deleted);
-  editor.confirm(); assert.equal(preferences.get(Settings.KEY), before);
+  let pending;
+  editor.onConfirm = (draft, deleted) => { pending = page.saveScore(draft, deleted); };
+  editor.confirm(); await pending; assert.equal(preferences.get(Settings.KEY), before);
   assert.match(notices[0], /previous profile/);
-  editor.aboutToAppear(); editor.stageDelete(); page.showSheet = true; editor.confirm();
+  editor.aboutToAppear(); editor.stageDelete(); page.showSheet = true; editor.confirm(); await pending;
   assert.equal(Settings.load().profiles.length, 0); assert.equal(Settings.load().activeId, '');
   assert.equal(notices[1], 'Scoring profile applied');
   editor.warning = 'unsupported'; editor.onConfirm = () => assert.fail('cannot overwrite damaged settings');
@@ -368,5 +501,5 @@ test('both pages use the scoring editor and the backpack refreshes score-aware l
   assert.match(source, /LazyForEach\(this\.source,[\s\S]*?this\.vm\.itemKey\(item\)/);
   assert.match(source, /BackpackLabels\.scoreSummary\(item\.score\)/);
   assert.match(source, /BackpackLabels\.scoreName\(item\.score\)/);
-  assert.match(source, /this\.vm\.saveScore\(this\.scoreEdit, profile, deletedIds\)/);
+  assert.match(source, /await this\.vm\.saveScore\(edit, profile, deletedIds\)/);
 });
